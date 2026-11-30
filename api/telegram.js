@@ -237,6 +237,16 @@ export default async function handler(req, res) {
               username = EXCLUDED.username,
               updated_at = CURRENT_TIMESTAMP
           `;
+          if (isAdmin) {
+            await fetch(apiUrl.replace(/\/sendMessage$/, "/setChatMenuButton"), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: chat.id,
+                menu_button: { type: "web_app", text: "Zakaz qilish", web_app: { url: "https://xitoytavar.vercel.app" } }
+              })
+            });
+          }
           const payload = isAdmin
             ? {
                 chat_id: chat.id,
