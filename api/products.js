@@ -26,17 +26,17 @@ export default async function handler(req, res) {
   try {
     await ensureCatalogColumns();
     await sql`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
-    const settings = await sql`SELECT value FROM app_settings WHERE key = 'hide_products_without_photo' LIMIT 1`;
-    const hideNoPhoto = settings[0]?.value === "true";
-    const products = hideNoPhoto
-      ? await sql`
-          SELECT p.id, p.name, p.photo_file_id, p.stock_qty, p.price, p.category_id, c.name AS category_name, p.created_at, p.updated_at
-          FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.is_deleted = FALSE AND p.photo_file_id IS NOT NULL AND p.photo_file_id <> '' ORDER BY p.id DESC
-        `
-      : await sql`
-          SELECT p.id, p.name, p.photo_file_id, p.stock_qty, p.price, p.category_id, c.name AS category_name, p.created_at, p.updated_at
-          FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.is_deleted = FALSE ORDER BY p.id DESC
-        `;
+    const settings = await sql`SELECT key, value FROM app_settings WHERE key IN ('hide_products_without_photo','hide_zero_stock_products')`;
+    const hideNoPhoto = settings.find(x=>x.key==='hide_products_without_photo')?.value === "true";
+    const hideZeroStock = settings.find(x=>x.key==='hide_zero_stock_products')?.value === "true";
+    const products = await sql`
+      SELECT p.id, p.name, p.photo_file_id, p.stock_qty, p.price, p.category_id, c.name AS category_name, p.created_at, p.updated_at
+      FROM products p LEFT JOIN categories c ON c.id=p.category_id
+      WHERE p.is_deleted = FALSE
+        AND (${!hideNoPhoto} OR (p.photo_file_id IS NOT NULL AND p.photo_file_id <> ''))
+        AND (${!hideZeroStock} OR COALESCE(p.stock_qty,0) > 0)
+      ORDER BY p.id DESC
+    `;
     res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ ok: true, products });
   } catch (error) {
