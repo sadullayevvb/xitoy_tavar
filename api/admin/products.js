@@ -109,6 +109,21 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, products: rows });
     }
 
+    if (req.method === "POST" && String(req.body?.action || "") === "trash_zero_stock") {
+      const rows = await sql`UPDATE products SET is_deleted = TRUE, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE is_deleted = FALSE AND COALESCE(stock_qty,0) = 0 RETURNING id`;
+      return res.status(200).json({ ok: true, count: rows.length });
+    }
+    if (req.method === "POST" && ["bulk_restore_trash","bulk_delete_trash"].includes(String(req.body?.action || ""))) {
+      const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(Number).filter(Number.isSafeInteger))] : [];
+      if (!ids.length) return res.status(400).json({ ok: false, error: "Mahsulot tanlanmagan" });
+      if (ids.length > 1000) return res.status(400).json({ ok: false, error: "Juda ko‘p mahsulot tanlandi" });
+      if (req.body.action === "bulk_restore_trash") {
+        const rows = await sql`UPDATE products SET is_deleted = FALSE, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE is_deleted = TRUE AND id = ANY(${ids}) RETURNING id`;
+        return res.status(200).json({ ok: true, count: rows.length });
+      }
+      const rows = await sql`DELETE FROM products WHERE is_deleted = TRUE AND id = ANY(${ids}) RETURNING id`;
+      return res.status(200).json({ ok: true, count: rows.length });
+    }
     if (req.method === "POST") {
       const name = String(req.body?.name || "").trim();
       const photoFileId = String(req.body?.photo_file_id || "").trim();
@@ -190,21 +205,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, product: rows[0], channel_publication: channelPublication });
     }
 
-    if (req.method === "POST" && String(req.body?.action || "") === "trash_zero_stock") {
-      const rows = await sql`UPDATE products SET is_deleted = TRUE, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE is_deleted = FALSE AND COALESCE(stock_qty,0) = 0 RETURNING id`;
-      return res.status(200).json({ ok: true, count: rows.length });
-    }
-    if (req.method === "POST" && ["bulk_restore_trash","bulk_delete_trash"].includes(String(req.body?.action || ""))) {
-      const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(Number).filter(Number.isSafeInteger))] : [];
-      if (!ids.length) return res.status(400).json({ ok: false, error: "Mahsulot tanlanmagan" });
-      if (ids.length > 1000) return res.status(400).json({ ok: false, error: "Juda ko‘p mahsulot tanlandi" });
-      if (req.body.action === "bulk_restore_trash") {
-        const rows = await sql`UPDATE products SET is_deleted = FALSE, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE is_deleted = TRUE AND id = ANY(${ids}) RETURNING id`;
-        return res.status(200).json({ ok: true, count: rows.length });
-      }
-      const rows = await sql`DELETE FROM products WHERE is_deleted = TRUE AND id = ANY(${ids}) RETURNING id`;
-      return res.status(200).json({ ok: true, count: rows.length });
-    }
     if (req.method === "DELETE") {
       const permanent = String(req.body?.action || "") === "permanent_delete";
       if (permanent) {
