@@ -101,8 +101,17 @@ async function handleOrderCallback(update) {
         if(!upd.rows.length)throw new Error(`Qoldiq yetarli emas: ${it.product_name}`);
       }
       const groupText=orderText(order,items,"✅ Holat: admin tomonidan tasdiqlandi");
-      const sent=await tg("sendMessage",{chat_id:settings[0].value,text:groupText});
-      if(!sent.ok)throw new Error("Guruhga yuborilmadi: "+(sent.description||"Telegram xatosi"));
+      const chunks=[];
+      let chunk="";
+      for(const line of groupText.split("\n")){
+        if(chunk&&(chunk+"\n"+line).length>3500){chunks.push(chunk);chunk="";}
+        chunk+=(chunk?"\n":"")+line;
+      }
+      if(chunk)chunks.push(chunk);
+      for(const part of chunks){
+        const sent=await tg("sendMessage",{chat_id:settings[0].value,text:part});
+        if(!sent.ok)throw new Error("Guruhga yuborilmadi: "+(sent.description||"Telegram xatosi"));
+      }
       await client.query("UPDATE customer_orders SET status='confirmed' WHERE id=$1",[orderId]);
       await client.query("COMMIT");
       await tg("editMessageText",{chat_id:msg.chat.id,message_id:msg.message_id,text:orderText(order,items,"✅ Holat: tasdiqlandi va guruhga yuborildi"),reply_markup:{inline_keyboard:[]}});
