@@ -59,7 +59,7 @@ export default async function handler(req, res) {
       }
     }
 
-    if (!Array.isArray(items) || items.length === 0 || items.length > 100) return fail(res, 400, "Savat bo'sh");
+    if (!Array.isArray(items) || items.length === 0 || items.length > 1000) return fail(res, 400, "Savat bo'sh");
     const quantities = new Map();
     for (const item of items) {
       const id = Number(item.id);
@@ -122,17 +122,29 @@ export default async function handler(req, res) {
       `📊 Jami: ${total} dona`, `💵 Umumiy summa: $${totalPrice.toFixed(2)}`,
       "", "⏳ Holat: tasdiqlash kutilmoqda"
     ].join("\n");
-    const telegramResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: adminChatId, text: message, reply_markup: { inline_keyboard: [[
+    const chunks = [];
+    let chunk = "";
+    for (const line of message.split("\n")) {
+      if (chunk && (chunk + "\n" + line).length > 3500) { chunks.push(chunk); chunk = ""; }
+      chunk += (chunk ? "\n" : "") + line;
+    }
+    if (chunk) chunks.push(chunk);
+    let telegramMessageId = null;
+    for (let i = 0; i < chunks.length; i++) {
+      const payload = { chat_id: adminChatId, text: chunks[i] };
+      if (i === chunks.length - 1) payload.reply_markup = { inline_keyboard: [[
         { text: "✅ Tasdiqlash", callback_data: `order_confirm:${savedOrderId}` },
         { text: "❌ Bekor qilish", callback_data: `order_cancel:${savedOrderId}` },
         { text: "✏️ Tahrirlash", callback_data: `order_edit:${savedOrderId}` }
-      ]] } })
-    });
-    const result = await telegramResponse.json();
-    if (!result.ok) throw Object.assign(new Error("Zakaz admin shaxsiy chatiga yuborilmadi. Botga /start yuboring va ADMIN_TELEGRAM_IDS ni tekshiring."), { statusCode: 502 });
-    await client.query("UPDATE customer_orders SET telegram_message_id=$1 WHERE id=$2", [result.result?.message_id || null, savedOrderId]);
+      ]] };
+      const telegramResponse = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      });
+      const result = await telegramResponse.json();
+      if (!result.ok) throw Object.assign(new Error("Zakaz admin shaxsiy chatiga yuborilmadi. Botga /start yuboring va ADMIN_TELEGRAM_IDS ni tekshiring."), { statusCode: 502 });
+      telegramMessageId = result.result?.message_id || telegramMessageId;
+    }
+    await client.query("UPDATE customer_orders SET telegram_message_id=$1 WHERE id=$2", [telegramMessageId, savedOrderId]);
     await client.query("COMMIT");
     inTransaction = false;
     return res.status(200).json({ ok: true, order_id: savedOrderId, status: "pending", message: "Buyurtma admin tasdig‘iga yuborildi" });
