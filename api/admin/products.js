@@ -81,6 +81,13 @@ export default async function handler(req, res) {
     await ensureColumns();
     const id = Number(req.query?.id || req.body?.id || 0);
 
+    if (req.method === "PATCH" && String(req.body?.action || "") === "set_hide_zero_stock") {
+      await sql`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
+      const enabled = req.body?.enabled === true;
+      await sql`INSERT INTO app_settings(key, value, updated_at) VALUES ('hide_zero_stock_products', ${enabled ? "true" : "false"}, CURRENT_TIMESTAMP) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`;
+      return res.status(200).json({ ok: true, enabled });
+    }
+
     if (req.method === "PATCH" && String(req.body?.action || "") === "set_hide_no_photo") {
       await sql`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
       const enabled = req.body?.enabled === true;
@@ -90,8 +97,8 @@ export default async function handler(req, res) {
 
     if (req.method === "GET" && String(req.query?.settings || "") === "1") {
       await sql`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
-      const settings = await sql`SELECT value FROM app_settings WHERE key = 'hide_products_without_photo' LIMIT 1`;
-      return res.status(200).json({ ok: true, hide_no_photo: settings[0]?.value === "true" });
+      const settings = await sql`SELECT key, value FROM app_settings WHERE key IN ('hide_products_without_photo','hide_zero_stock_products')`;
+      return res.status(200).json({ ok: true, hide_no_photo: settings.find(x=>x.key==='hide_products_without_photo')?.value === "true", hide_zero_stock: settings.find(x=>x.key==='hide_zero_stock_products')?.value === "true" });
     }
 
     if (req.method === "GET") {
