@@ -190,6 +190,10 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, product: rows[0], channel_publication: channelPublication });
     }
 
+    if (req.method === "POST" && String(req.body?.action || "") === "trash_zero_stock") {
+      const rows = await sql`UPDATE products SET is_deleted = TRUE, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE is_deleted = FALSE AND COALESCE(stock_qty,0) = 0 RETURNING id`;
+      return res.status(200).json({ ok: true, count: rows.length });
+    }
     if (req.method === "DELETE") {
       const permanent = String(req.body?.action || "") === "permanent_delete";
       if (permanent) {
